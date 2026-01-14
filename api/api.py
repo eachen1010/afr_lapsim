@@ -1,11 +1,13 @@
 from flask import Flask, request, jsonify, send_file
+from flask_cors import CORS
 from dotenv import load_dotenv
 from flask_sqlalchemy import SQLAlchemy
 import os
-import matlab.engine
+# import matlab.engine
 import subprocess
 
 app = Flask(__name__)
+CORS(app, origins=["http://localhost:3000", "http://localhost:3001"], supports_credentials=True)  # Enable CORS for specific origins
 load_dotenv()
 
 # Create a db model
@@ -13,9 +15,9 @@ app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv('PGURL')
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 
-# Start matlab engine
-eng = matlab.engine.start_matlab()
-eng.cd(r'api/matlab') # cd into the matlab folder so engine can access .m files
+# # Start matlab engine
+# eng = matlab.engine.start_matlab()
+# eng.cd(r'api/matlab') # cd into the matlab folder so engine can access .m files
 
 # This looks huge but it's just the table schema
 class Vehicle(db.Model):
@@ -87,16 +89,18 @@ with app.app_context():
     db.create_all()
 
 # ---------------------------------------
-# Generic function to run matlab scripts
-def run_matlab_script(path):
-    command = f'matlab -batch {path}'
-    subprocess.run(command, shell=True)
 
 # Convert matlab.double to Python list.
 def convert_matlab(obj):
-    
-    if isinstance(obj, matlab.double):
-        return [float(item) for sublist in obj for item in sublist]
+    try:
+        import matlab
+        if isinstance(obj, matlab.double):
+            return [float(item) for sublist in obj for item in sublist]
+    except ImportError:
+        pass
+    # If it's already a list or array, return as is
+    if isinstance(obj, (list, tuple)):
+        return list(obj)
     return obj
 
 
@@ -218,9 +222,18 @@ def edit_vehicle():
             return jsonify({"message": "Vehicle not found!"}), 404
 
 
-@app.route('/api/delete_vehicle', methods=['POST'])
+@app.route('/api/delete_vehicle', methods=['DELETE'])
 def delete_vehicle():
-    pass
+    if request.method == 'DELETE':
+        data = request.get_json()
+        vehicle_id = data.get('id')
+        vehicle = Vehicle.query.filter_by(id=vehicle_id).first()
+        if vehicle:
+            db.session.delete(vehicle)
+            db.session.commit()
+            return jsonify({"message": "Vehicle deleted successfully!"}), 200
+        else:
+            return jsonify({"message": "Vehicle not found!"}), 404
 
 @app.route('/api/get_vehicle', methods=['GET'])
 def get_vehicle():
@@ -371,55 +384,61 @@ def get_all_tracks():
     return jsonify(track_list)
 
 
-@app.route("/api/matlab", methods=['GET'])
-def add_in_matlab():
-    a = request.args.get('a', type=float)
-    b = request.args.get('b', type=float)
+# @app.route("/api/matlab", methods=['GET'])
+# def add_in_matlab():
+#     a = request.args.get('a', type=float)
+#     b = request.args.get('b', type=float)
 
-    if a is None or b is None:
-        return jsonify({'error': 'Missing or invalid parameters'}), 400
+#     if a is None or b is None:
+#         return jsonify({'error': 'Missing or invalid parameters'}), 400
 
-    # result = eng.plus(a, b)
-    # return str(result)
-    eng.cd(r'api')
-    print("functions in path:", eng.which('your_file'))
-    result = eng.your_file(nargout=1)
-    return str(result)
-
-# @app.route("/api/runOpenVEHICLE", methods=['GET'])
-# def run_open_vehicle():
-#     print("here1")
-#     vehname = request.args.get('vehname', type=str)
-#     print(f'vehname: {vehname}\n')
-#     print("start running..\n")
-#     # run_matlab_script("./matlab/OpenVEHICLE")
-#     print("done running..\n")
-#     return send_file('./matlab/{vehname}.png', mimetype='image/png')
+#     # result = eng.plus(a, b)
+#     # return str(result)
+#     eng.cd(r'api')
+#     print("functions in path:", eng.which('your_file'))
+#     result = eng.your_file(nargout=1)
+#     return str(result)
 
 @app.route("/api/runOpenVEHICLE", methods=['GET'])
 def run_open_vehicle():
-    # print("here1")
-    # vehname = request.args.get('vehname', type=str)
-    # print(f'vehname: {vehname}\n')
-    print("start running..\n")
-    # # run_matlab_script("./matlab/OpenVEHICLE")
-    # print("done running..\n")
-    vehname = eng.OpenVEHICLE(nargout=1)
-    print(vehname)
-    data = eng.load(vehname+'.mat')
-    print(data['gear'])
-    return jsonify({ # for each, convert to a list of floats first
-        'en_speed_curve': convert_matlab(data['en_speed_curve']), # engine curves
-        'factor_power': convert_matlab(data['factor_power']),
-        'en_power_curve': convert_matlab(data['en_power_curve']),
-        'vehicle_speed': convert_matlab(data['vehicle_speed']), # gearing
-        'engine_speed': convert_matlab(data['engine_speed']),
-        'gear': convert_matlab(data['gear']),
-        'fx_engine': convert_matlab(data['fx_engine']),
-        'fx_tyre': convert_matlab(data['fx_tyre']),
-        'fx_aero': convert_matlab(data['fx_aero']),
-        'fx_roll': convert_matlab(data['fx_roll'])
-    })
+    try:
+        # Check if MATLAB engine is available
+        try:
+            eng
+        except NameError:
+            return jsonify({
+                'error': 'MATLAB engine is not initialized. Please uncomment the MATLAB engine initialization in api.py (lines 16-18)'
+            }), 500
+        
+        # print("here1")
+        # vehname = request.args.get('vehname', type=str)
+        # print(f'vehname: {vehname}\n')
+        print("start running..\n")
+        # print("done running..\n")
+        vehname = eng.OpenVEHICLE(nargout=1)
+        print(vehname)
+        data = eng.load(vehname+'.mat')
+        print(data['gear'])
+        return jsonify({ # for each, convert to a list of floats first
+            'en_speed_curve': convert_matlab(data['en_speed_curve']), # engine curves
+            'factor_power': convert_matlab(data['factor_power']),
+            'en_power_curve': convert_matlab(data['en_power_curve']),
+            'vehicle_speed': convert_matlab(data['vehicle_speed']), # gearing
+            'engine_speed': convert_matlab(data['engine_speed']),
+            'gear': convert_matlab(data['gear']),
+            'fx_engine': convert_matlab(data['fx_engine']),
+            'fx_tyre': convert_matlab(data['fx_tyre']),
+            'fx_aero': convert_matlab(data['fx_aero']),
+            'fx_roll': convert_matlab(data['fx_roll'])
+        })
+    except NameError as e:
+        return jsonify({
+            'error': f'MATLAB engine not available: {str(e)}. Please ensure MATLAB engine is properly initialized.'
+        }), 500
+    except Exception as e:
+        return jsonify({
+            'error': f'Error running OpenVEHICLE: {str(e)}'
+        }), 500
     
 
 if __name__ == "__main__":

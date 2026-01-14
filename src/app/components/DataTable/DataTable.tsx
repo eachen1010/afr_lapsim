@@ -27,7 +27,7 @@ const DataTable = ({ objects }: { objects: any[] }) => {
   };
 
   const editTrackData = async (track_id: number) => {
-    const res = await fetch(`http://localhost:3000/api/edit_track?track_id=${track_id}`, {
+    const res = await fetch(`/api/edit_track?track_id=${track_id}`, {
       method: 'PUT',
       headers: {
       'Content-Type': 'application/json',
@@ -41,7 +41,7 @@ const DataTable = ({ objects }: { objects: any[] }) => {
   }
 
   const editVehicleData = async (vehicle_id: number) => {
-    const res = await fetch(`http://localhost:3000/api/edit_vehicle?vehicle_id=${vehicle_id}`, {
+    const res = await fetch(`/api/edit_vehicle?vehicle_id=${vehicle_id}`, {
       method: 'PUT',
       headers: {
       'Content-Type': 'application/json',

@@ -3,36 +3,77 @@ import Papa from 'papaparse';
 
 const acceptableCSVFileTypes = '.csv';
 
+interface CSVImporterBoxProps {
+    type?: 'vehicle' | 'track';
+    onUploadComplete?: () => void;
+}
 
-const CSVImporterBox = () => {
+const CSVImporterBox: React.FC<CSVImporterBoxProps> = ({ type = 'vehicle', onUploadComplete }) => {
     const [error, setError] = useState(false);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [parsedData, setParsedData] = useState<any[] | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
 
     const onFileChangeHandler = (event: any) => {
         console.log(event.target.files[0]);
         const csvFile = event.target.files[0];
-        let result;
         if (csvFile.type !== 'text/csv') {
-            // console.error("Invalid file format. Please upload a CSV file.");
             setError(true);
+            setSelectedFile(null);
+            setParsedData(null);
             return;
         } else {
             setError(false);
+            setSelectedFile(csvFile);
         }
 
         Papa.parse<File>(csvFile, {
             skipEmptyLines: true,
             complete: function(results: Papa.ParseResult<any>) {
             console.log("Finished!", results.data);
-            result = addVehicle(results.data);
+            setParsedData(results.data);
             },
             error: function(error) {
             console.error("Error parsing CSV file:", error);
+            setError(true);
+            setSelectedFile(null);
+            setParsedData(null);
             }
         });
     }
 
+    const handleConfirm = async () => {
+        if (!parsedData) return;
+        
+        setIsLoading(true);
+        try {
+            if (type === 'vehicle') {
+                await addVehicle(parsedData);
+            } else {
+                await addTrack(parsedData);
+            }
+            // Reset state
+            setSelectedFile(null);
+            setParsedData(null);
+            // Clear file input
+            const fileInput = document.getElementById('csvFileSelector') as HTMLInputElement;
+            if (fileInput) {
+                fileInput.value = '';
+            }
+            // Trigger refresh callback
+            if (onUploadComplete) {
+                onUploadComplete();
+            }
+        } catch (error) {
+            console.error('Error uploading:', error);
+            setError(true);
+        } finally {
+            setIsLoading(false);
+        }
+    }
+
     const addVehicle = async (data: any[]) => {
-        const res = await fetch('http://localhost:3000/api/add_vehicle', {
+        const res = await fetch('/api/add_vehicle', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -92,18 +133,54 @@ const CSVImporterBox = () => {
         return result;
     }
 
-    return (
-        <div className="flex flex-col items-center" data-theme="luxury">
-            <input 
-            id='csvFileSelector' 
-            type='file' 
-            onChange={onFileChangeHandler}
-            className="border border-gray-300 p-2 rounded"
-            />
-            {/* Make a button */}
-            {error && <p className="text-red-500 mt-2">Invalid file format. Please upload a CSV file.</p>}
-        </div>
+    const addTrack = async (data: any[]) => {
+        const res = await fetch('/api/add_track', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                "track_name": data[1][2] ?? '',
+                "format": data[2][2] ?? '',
+                "country": data[3][2] ?? '',
+                "city": data[4][2] ?? '',
+                "track_type": data[5][2] ?? '',
+                "config": data[6][2] ?? '',
+                "direction": data[7][2] ?? '',
+                "mirror": data[8][2] === 'true' || data[8][2] === 'True' || data[8][2] === '1',
+                "export_freq": parseFloat(data[9][2] ?? '0'),
+                "csv_name": data[10][2] ?? ''
+            }),
+        })
 
+        const result = await res.json()
+        return result;
+    }
+
+    return (
+        <div className="flex flex-col items-center gap-4" data-theme="luxury">
+            <div className="flex items-center gap-4">
+                {isLoading && (
+                    <span className="loading loading-ring loading-xl"></span>
+                )}
+                <input 
+                    id='csvFileSelector' 
+                    type='file' 
+                    onChange={onFileChangeHandler}
+                    className="border border-gray-300 p-2 rounded"
+                    disabled={isLoading}
+                />
+                {selectedFile && parsedData && !isLoading && (
+                    <button className="btn" onClick={handleConfirm}>
+                        Confirm Upload
+                    </button>
+                )}
+            </div>
+            {error && <p className="text-red-500 mt-2">Invalid file format. Please upload a CSV file.</p>}
+            {selectedFile && !error && (
+                <p className="text-green-500 mt-2">File selected: {selectedFile.name}</p>
+            )}
+        </div>
     )
 }
 

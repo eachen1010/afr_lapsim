@@ -4,9 +4,10 @@ import { useState, useEffect } from 'react';
 
 interface TrackEditSidebarProps {
   onSelect: (track_id: number) => void;
+  refreshTrigger?: number;
 }
 
-const TrackEditSidebar: React.FC<TrackEditSidebarProps> = ({ onSelect }) => {
+const TrackEditSidebar: React.FC<TrackEditSidebarProps> = ({ onSelect, refreshTrigger }) => {
   const [tracks, setTracks] = useState<{ id: number, track_name: string }[]>([]);
 
   const handleSelect = (track_id: number) => {
@@ -14,7 +15,7 @@ const TrackEditSidebar: React.FC<TrackEditSidebarProps> = ({ onSelect }) => {
   };
 
   const getAllTrackData = async () => {
-    const res = await fetch(`http://localhost:3000/api/get_all_tracks`, {
+    const res = await fetch(`/api/get_all_tracks`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -30,7 +31,7 @@ const TrackEditSidebar: React.FC<TrackEditSidebarProps> = ({ onSelect }) => {
     getAllTrackData().then((data) => {
       console.log(data);
     });
-  }, []);
+  }, [refreshTrigger]);
 
   return (
     <div className="flex" data-theme="luxury">

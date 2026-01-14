@@ -28,7 +28,7 @@ const TrackEditModal: React.FC<TrackEditModalProps> = ({ isOpen, onClose, initTr
     const editTrackData = async (id: number) => {
         console.log("track submit\n", id);
         console.log(trackData);
-        const res = await fetch(`http://localhost:3000/api/edit_track`, {
+        const res = await fetch(`/api/edit_track`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',

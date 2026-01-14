@@ -14,7 +14,7 @@ const VehicleEditSidebar: React.FC<VehicleEditSidebarProps> = ({ onSelect }) => 
   };
 
   const getAllVehicleData = async () => {
-    const res = await fetch(`http://localhost:3000/api/get_all_vehicles`, {
+    const res = await fetch(`/api/get_all_vehicles`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
